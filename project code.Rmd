@@ -1,0 +1,312 @@
+---
+title: "Proj 4: Final Report"
+author: "SIMON ATOYIRE"
+date: "2024-11-06"
+output: html_document
+---
+
+
+### 1. INTRODUCTION
+#### 1.1 Background
+
+The goal of the project was to determine whether or not chemical compounds that have been isolated from Aloe arborescens are able to alter the morphogenesis of the opportunistic fungus Candida albicans. This work is significant because the availability of safe and effective anti-fungal compounds is markedly limited (Lee, n.d. To achieve the goal of the study, three hypothesis were tested.
+
+#### 1.2 Hypothesis 
+
+1. Does exposure of Candida albicans cells to each of the seven experimental treatments result in statistically significant reductions in formation of hyphae compared to non-exposed cells?
+
+2. Does exposure of Candida albicans cells to treatments where compound 'A' alone is utilized result in greater reductions in formation of hyphae as compared to treatments where compound 'B' alone is utilized?
+
+3. Does exposure of Candida albicans cells to the 0.2 micron filtered Aloe arborescens extract treatment result in the greatest reduction in hyphae formation as compared to the other 6 experimental treatments?
+
+
+### 2. METHODS
+#### 2.1 Data
+The researchers exposed the yeast (fungus) Candida albicans (one strain) to the following eight treatments:
+
+0.2 micron filtered Aloe arborescens extract
+compound 'A' isolated from Aloe arborescens
+compound 'A-SA' purchased commercially from Sigma-Aldrich Company
+compound 'B' isolated from Aloe arborescens
+compound 'B-SA' purchased commercially from Sigma-Aldrich Company
+combination of A and B
+combination of A-SA and B-BA
+Control - No treatment
+
+200 cells were counted in each of the five replicates for each treatment.  Out of the 200 cells, the number of cells with each of the following three attributes were recorded:   
+
+- formation of a hypha 
+- formation of a bud
+- formation of a pseudohypha
+
+
+#### 2.2 Analysis
+
+Since the goal of the study was to determine which treatment was effective in reducing the formation of hyphae, the analysis only focused on the number of cells that recorded hyphae formation in some capacity. Thus, the response variable for this analysis was obtained as the sum of the number of cells with: only hypha formation, hypha and bud formation, hypha and pseudohypha formation and multiple hypha formation. To determine if the treatments have any effect of the response and what the difference in effect is, a poisson model was fit. Because the response variable Y, is a count data, it is ideal to acknowledge that $Y_i \sim poi(\lambda)$, where $i = 1,2,3,..., 200$. 
+In addition the poisson model was fit using GLM instead of the simple liner regression because it has the capacity to deal with the non-normal nature of the data as well as the non-constant variance between the treatment groups (Dobson & Barnett, 2018). One assumption associated with the poisson distribution is that the mean and variance are equal (Lee, 1986). Thus, the means and variances of the number of hyphae formed for each treatment were computed and compared to see if this assumption holds for the data. However, it is rarely the case in real-world data to find the mean and variance being equal and when this assumption fails, the model is likely to either underfit or overfit and this leads to inaccurate results. Therefore to avoid the possibility of overdispersion, the quasi-poisson GLM with offset is used. This also restrict the GLM fit to the data. Since $Y_i$, the response variable is bounded above by 200, we can modify the poisson model to become a quasipoisson model with offset where the offset is $log(200)$. The model used is of the form: $$log(Y_i) = \beta_1 + \beta_0treatment + log(200)$$
+
+
+The three hypothesis were tested using various methods. After the model was developed, the treatment effects were determined and contrasts were created for each treatment. To test hypothesis 1, the Dunnet's test was performed to compare the effect of each of the seven treatment to that of the control group to determine how they each perform relative to the control treatment. The Dunnet's test allows for (a-1) pairs of comparison of a treatments, in this case 7 pairs of 8 treatments where each treatment is compared to the control (Jaki & Hothorn, 2013). The hypothesis tested is: $$H_a: \mu_1 \neq \mu_i$$
+where$\mu_1 = \text{treatment effect in the control group}$ and $\mu_i = \text{treatment effect for each of the 7 other treatments}, i= 2,3,4,...,7$
+
+The Holm–Bonferroni method was used to evaluate hypothesis 2. This method is used to perform m pairs of comparison of all m treatements (5 treaments in this case) used due to its high ability to control for family-wise error rate (Giacalone et al., 2018). The hypothesis tested is given as: $$H_a: \mu_A + \mu_{SA} \neq \mu_B + \mu_{SB}$$
+
+
+Hypothesis 3 was analyzed in the same way as Hypothesis 1, however, the Dunnet's test in this hypothesis was used to test 6 pairs of 7 treatments (without the control) where the effects of each of the 6 other treatments were compared to the effect of the Whole Aloe treatment in reducing hyphae formation. The hypothesis tested is given below.
+$$H_a: \mu_w \neq \mu_i$$ where $\mu_i = \text{treatment effect for each of the 6 treatments}, i= 1,2,\dots,6$ 
+
+
+#### 2.3 SOFTWARE
+For the analysis, data processing, exploration, and model fitting together were hypothesis tests were all performed using the R statistical software (R Core Team 2024). Several R packages including the tidyverse package (Wickham et al. 2019), readxl package, (Wickham & Bryan, 2023), ggplot2 package (Wickham, 2016), dplyr package (Wickham et al, 2023), tidyr package (Wickham et al., 2024), gridExtra package (Auguie, 2017), glmtoolbox package (Gardner, 2022), emmeans package (Lenth, 2023) 
+
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+library(tidyverse)
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(gridExtra)
+library(GGally)
+library(kableExtra)
+library(glmtoolbox)
+library(emmeans)
+```
+
+
+
+### 3.0 RESULTS
+#### 3.1 Exploratory Data Analysis
+```{r}
+# Load the data and rename some of the variables to use shorter names
+Aloedata <- read.csv("LeeDataFungalMorphogenesis.csv")
+Aloedata.rev <- Aloedata %>% 
+  rename(Treatment = Pos..Control..No.Rx...A..A.SA..B..B.SB..combination.of.A.and.B..combination.of.SA.and.SB,
+         No_Hypha = Response..No.change.in.morphology..No.GT..PH.or.buds.,
+         GT = Response..GT..germtubes..only,
+         PH = Response..Pseudohypha..PH..only,
+         Buds = Response..Buds.only,
+         GT_PH = Response..GT...PH,
+         GT_Buds = Response..GT...Buds,
+         PH_Buds = Response..PH...Buds,
+         Multi_Hypha = Response...1.GTs.multiple.GTs.) %>% 
+  mutate(Treatment = case_when(
+    Treatment == "No Treatment (positive control)" ~ "Control",
+    Treatment == "Whole Aloe arborescens Extract" ~ "Whole A",
+    Treatment == "compound 'A' isolated from Aloe arborescens" ~ "A",
+    Treatment == "compound 'A-SA' from Sigma Aldrich" ~ "A-SA",
+    Treatment == "compound 'B' isolated from Aloe arborescens" ~ "B",
+    Treatment == "compound 'B-SA' from Sigma Aldrich" ~ "B-SA ",
+    Treatment == "combination of A and B" ~ "A+B",
+    Treatment == "combination of A-SA and B-SA" ~ "SA+SB"
+  ))
+
+
+# Combine all observations with hypha formation to form a single variable
+# and select the variables we need.
+Aloedata.rev <- Aloedata.rev %>%
+  mutate(GT = GT+GT_PH+GT_Buds+Multi_Hypha) %>% 
+  select(Treatment, Replicate, No_Hypha, GT, Buds, PH, PH_Buds)%>%
+  mutate(sample = 200)
+```
+
+
+##### Table 1: Summary statistics of GT by Treatment
+```{r}
+# # Compute and tabulate the mean and standard deviations for the number of 
+# # hyphae, buds, pseudohyphae and no hypha observed.
+# Aloedata.rev %>% 
+#   select(Treatment, No_Hypha, GT, PH, Buds, PH_Buds) %>%
+#   group_by(Treatment) %>%
+#   summarize(
+#     Mean_No_Hypha = round(mean(No_Hypha, na.rm = TRUE),2),
+#     SD_No_Hypha = round(sd(No_Hypha, na.rm = TRUE),2),
+#     Mean_GT = round(mean(GT, na.rm = TRUE),2), 
+#     SD_GT = round(sd(GT, na.rm = TRUE),2),
+#     Mean_PH = round(mean(PH, na.rm = TRUE),2), 
+#     SD_PH = round(sd(PH, na.rm = TRUE),2),
+#     Mean_Buds = round(mean(Buds, na.rm = TRUE),2), 
+#     SD_Buds = round(sd(Buds, na.rm = TRUE),2),
+#     Mean_PH_Buds = round(mean(PH_Buds, na.rm = TRUE),2), 
+#     SD_PH_Buds = round(sd(PH_Buds, na.rm = TRUE),2)
+#   ) 
+```
+
+
+
+
+```{r}
+# Check if the mean and variance of the number of hyphae formed for each treatment
+# are equal. 
+Aloedata.rev %>% 
+  select(Treatment, No_Hypha, GT, PH, Buds, PH_Buds) %>%
+  group_by(Treatment) %>%
+  summarize(
+    Mean_GT = mean(GT, na.rm = TRUE), 
+    SD_GT = sd(GT, na.rm = TRUE),
+    Var_GT = var(GT, na.rm = TRUE),
+    Mean.Var.Ratio = Var_GT/Mean_GT
+  ) %>%
+  kable() %>%
+  kable_styling("striped", full_width = TRUE, font_size = 10)
+```
+
+
+Table 1 shows the mean and standard deviation of the number of cells that recorded hypha formation in each of the treatment groups. It is observed that the control group had the highest mean number of cells with hyphae formation of 170 and a standard deviation of 6.82 whereas "Whole A" recorded the lowest mean of 6 with standard deviation of 2.34. Comparing the mean and variance and the mean, it is observed that the assumption of they being equal is not satisfied. This suggest that the use of poisson model will require some adjustment to account for this violation of the poisson distribution. 
+
+
+```{r, fig.width=12, fig.height=6}
+# Create boxplot of the GT variable by treatment
+ggplot(Aloedata.rev, aes(x = Treatment, y = GT, fill = Treatment)) +
+  geom_boxplot() +
+  theme_minimal() +
+  labs(title = "Fig.1: Boxplots of GT by Treatment",
+       x = "Treatment",
+       y = "GT") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+  
+
+# Density plot for variables by Treatment
+ggplot(Aloedata.rev, aes(x = GT, fill = Treatment)) +
+  geom_density(alpha = 0.5) +
+  labs(title = "Fig.2: Density Plot of Hyphae growth by Treatment",
+       x = "GT",
+       y = "Density") +
+  theme_minimal() +
+  facet_wrap(~ Treatment, scales = "free")  
+
+```
+
+The density plots in Fig.2 shows the distribution of hyphae formation for each treatement group. The plots show that "Whole A" had the the smallest number of hyphae formation with the highest peak between 7 and 8 which indicates 7 and 8 cells with hyphae formation was more frequent among the 5 replicates. All the other recorded higher numbers with the control group recording higher and more frequent hyphae formation between 170 and 175 among the 5 replicates.
+
+
+
+#### 3.2 Hypothesis Testing
+
+#### Table 2: Treatment effects 
+```{r}
+# fit quasipoisson glm with an offset of log(200)
+FungModel <- glm(GT ~ Treatment,
+                 family=quasipoisson, 
+                 offset = log(sample),
+                 data = Aloedata.rev)
+
+# Create effect means
+FungModelmeans <- emmeans(FungModel, "Treatment", type="response")
+
+kable(FungModelmeans) %>%
+  kable_styling("striped", full_width = TRUE, font_size = 10)
+```
+
+
+
+
+
+
+
+##### Hypothesis 1
+```{r}
+# Specify contrasts
+A <- c(1,0,0,0,0,0,0,0)
+ASA <- c(0,1,0,0,0,0,0,0)
+AB <- c(0,0,1,0,0,0,0,0)
+B <- c(0,0,0,1,0,0,0,0)
+BSA <- c(0,0,0,0,1,0,0,0)
+C <- c(0,0,0,0,0,1,0,0)
+SASB <- c(0,0,0,0,0,0,1,0)
+WholeA <- c(0,0,0,0,0,0,0,1)
+
+
+# Perform the Dunnett test (assuming 'Control' is the name of the control group)
+Hyp.1 <- contrast(regrid(FungModelmeans), 
+                       method= list(
+                         "A_C" = A-C,
+                         "ASA_C" = ASA-C,
+                         "AB_C" = AB-C,
+                         "B_C" = B-C,
+                         "BSA_C" = BSA-C,
+                         "SASB_C" = SASB-C,
+                         "WholeA_C" = WholeA-C
+                       ), 
+                       adjust = "dunnet")  
+kable(Hyp.1, digits = 4) %>%
+  kable_styling("striped", full_width = TRUE, font_size = 10)
+
+```
+
+From the Dunnet's test above, it is observed that the difference between the mean of each of the 7 treatments and the control are all negative and significantly different than 0. This indicates that exposure of Candida albicans cells to each of the seven treatments results in statistically significant reductions in formation of hyphae compared to non-exposed cells. 
+
+
+##### Hypothesis 2
+```{r}
+# Select specific treatments for Boferonni's test
+Hyp.2 <- contrast(regrid(FungModelmeans), 
+         method = list("A-B" = A - B,
+                         "A-BSA" = A - BSA,
+                         "ASA-B" = ASA - B,
+                         "ASA-BSA" = ASA - BSA,
+                       "A-ASA" = A - ASA),
+         adjust = "holm")
+
+kable(Hyp.2, digits = 4) %>%
+  kable_styling("striped", full_width = TRUE, font_size = 10)
+```
+
+To evaluate if cells exposed to Treatment A and A-SA resulted in higher reduction in hypha formation than cells exposed to Treatment B and B-SA, the Holm-Bonferroni test shows that although there was a reduction in hyphae formation in A when compared to B, this reduction is not significant. However, when A is compared to B-SA, there is a significant reduction in hyphae formation in A by almost 22 counts. Similarly, ASA reduces hyphae formation by 11 and 26 counts relative to Treatment B and B-SA respectively. Nevertheless, it was interesting to find that there was no significant difference in the reduction of hyphae between A and ASA even though A did not perform any different than B  while ASA performed better than both B and B-SA.  
+
+##### Hypothesis 3
+```{r}
+# Select specific treatments for Dunnet's test
+Hyp.3 <- (contrast(regrid(FungModelmeans), 
+         method = list("A-WholeA" = A-WholeA,
+                         "ASA-WholeA" = ASA-WholeA,
+                         "AB-WholeA" = AB-WholeA,
+                         "B-WholeA" = B-WholeA,
+                         "BSA-WholeA" = BSA-WholeA,
+                         "SASB-WholeA" = SASB-WholeA),
+         adjust = "Dunnet"))
+
+kable(Hyp.3, digits = 4) %>%
+  kable_styling("striped", full_width = TRUE, font_size = 10)
+```
+
+In assessing hypothesis 3, the Dunnet's test results indicates that the "Whole Aloe" Treatment performed significantly better than each of the 6 other treatments in the reduction of hypha formation. The difference in performance was least when it was compared to the treatment made of the combination of SA and SB and highest when compared to BSA.
+
+
+
+### 4. CONCLUSION
+From the results shown above in 3, it can be concluded that each of the seven treatments significantly lead to a reduction in the formation of hyphae in Candida albicans cells. However, cells exposure to A and A-SA results in higher reduction in hyphae formation than exposure to B and B-SA. Finally, cells exposed to the whole Aloe extract resulted in the highest reduction hyphae formation as compared to each of the 6 other treatments. In conclusion, the whole Aloe extract performs better at reducing hyphae formation.
+
+
+
+
+
+### REFERENCES
+Dobson, A. J., & Barnett, A. G. (2018). An introduction to generalized linear models. Chapman and Hall/CRC.
+
+Gardner, J. M. (2022). glmtoolbox: Miscellaneous Tools for Generalized Linear Models. R package version 0.1.0. https://CRAN.R-project.org/package=glmtoolbox
+
+Jaki, T., & Hothorn, L. A. (2013). Statistical evaluation of toxicological assays: Dunnett or Williams test—take both. Archives of Toxicology, 87, 1901-1910.
+
+Lee, L. F. (1986). Specification test for Poisson regression models. International Economic Review, 689-706.
+
+Lenth, R. V. (2023). emmeans: Estimated Marginal Means, aka Least-Squares Means. R package version 1.8.9. https://CRAN.R-project.org/package=emmeans
+
+Wickham H, Averick M, Bryan J, Chang W, McGowan LD, Françoi R, Grolemun G, Haye A, Henr L, Heste J, Kuh M, Pederse TL, Mille E, Bach SM, Müll K, Oo ,J, Robins ,D, Seid ,DP, Spi ,V, Takahas ,K, Vaugh ,D, Wil ,C, W ,K, Yutani ,H (2019). “Welcome to the tidyverse.” Journal of Open Source Software, 4(43), 1686. doi:10.21105/joss.01686 https://doi.org/10.21105/joss.01686.
+
+Wickham H, Bryan J (2023). readxl: Read Excel Files. R package version 1.4.3, https://CRAN.R-project.org/package=readxl.
+
+Wickham H. ggplot2: Elegant Graphics for Data Analysis. Springer-Verlag New York, 2016.
+
+Wickham H, Francois R, Henry L, Muller K, Vaughan D (2023). dplyr: A Grammar of Data Manipulation. R package version 1.1.4, https://CRAN.R-project.org/package=dplyr.
+
+Wickham H, Vaughan D, Girlich M (2024). tidyr: Tidy Messy Data. R package version 1.3.1, https://CRAN.R-project.org/package=tidyr.
+
+Auguie B (2017). gridExtra: Miscellaneous Functions for “Grid” Graphics. R package version 2.3, https://CRAN.R-project.org/package=gridExtra
+
+Marcia Lee, (n.d).Activity of Plant-Origin Compounds on Fungal Morphogenesis. Medical Laboratory Science (MLS) Program, Miami University
+
+Giacalone, M., Agata, Z., Cozzucoli, P. C., & Alibrandi, A. (2018). Bonferroni-Holm and permutation tests to compare health data: methodological and applicative issues. BMC medical research methodology, 18, 1-9.
+
